@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ViRit OCR Extractor Tool Demo — live backend, fake data</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f3f4f6;color:#111827}
+main{max-width:920px;margin:0 auto;padding:24px 16px 48px}
+.host{background:#fff;border:1px solid #d1d5db;border-radius:16px;padding:24px}
+.widget{max-width:560px;margin:18px auto;background:#111827;color:#e5e7eb;border:2px solid #059669;border-radius:16px;padding:18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.widget h2{margin:0 0 4px}.sub{color:#6b7280}.widget .sub{color:#9ca3af}
+.card{background:#1f2937;border:1px solid #374151;border-radius:12px;padding:14px;margin:12px 0;color:#e5e7eb}
+button{background:#059669;color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;font-size:14px;margin:4px 4px 4px 0}
+pre{background:#030712;color:#e5e7eb;border-radius:8px;padding:12px;overflow:auto;font-size:13px;white-space:pre-wrap}
+.err{color:#fca5a5}.ok{color:#86efac}a{color:#059669}.widget a{color:#6ee7b7}
+</style></head><body><main>
+<div class="host">
+<p class="sub">Demo host page — imagine a small business's back-office tool. The dark card is the
+<b>OCR extractor tool</b>; everything inside it runs live on one ViRit stack. The test invoice
+image and PDF are generated in your browser — no real documents.</p>
+<h1>Fake Supplies Co — scan an invoice, get the text</h1>
+<div class="widget">
+<h2>OCR extractor</h2>
+<p class="sub">Fake data only — invented invoice, nothing is emailed.</p>
+<p class="sub"><b>How to read this (30 seconds):</b> run steps in order. Green = worked.
+Red "must refuse" steps should fail. Notice: image, PDF and document extraction all work,
+private extractions never appear in public search, structured fields (invoice #, amount,
+date) are typed in by the caller because flows have no text-parsing step, and a blank
+image still reports "done" with empty text.</p>
+<div id="steps"></div>
+<button id="runAll">Run the full journey</button><button id="reset">New demo data</button>
+<p class="sub" id="codes"></p>
+</div>
+<p class="sub">Backend: ViRit stack tool-ocr-extractor, 12 components, 4 tables, 8 guarded flows, index oc-public.
+Findings: <a href="https://github.com/jumbledconceptsllc/virit-tool-ocr/blob/main/findings.md" target="_blank" rel="noopener">full findings report</a>.
+Prepared Dec 25, 2026 — not yet shared with Tony.</p>
+</div>
+</main><script>
+const STACK="stk_2bu25s0gez8w", KEY="vk_client_lLTaN_EpcQPPP24J4953knz4pgHpV03H";
+const tag="oc"+Math.random().toString(36).slice(2,7), priv="priv"+tag, uniq="zqx"+tag;
+document.getElementById("codes").textContent="Demo tag "+tag+" · private token must never be found in search";
+function png(lines){const c=document.createElement("canvas");c.width=1100;c.height=140+70*lines.length;
+ const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);
+ x.fillStyle="#000";x.font="bold 44px sans-serif";
+ lines.forEach((l,i)=>x.fillText(l,40,80+70*i));
+ return c.toDataURL("image/png").split(",")[1];}
+function pdf(lines){const txt=lines.map((l,i)=>"BT /F1 18 Tf 40 "+(760-30*i)+" Td ("+l+") Tj ET").join(" ");
+ const objs=["<< /Type /Catalog /Pages 2 0 R >>","<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+ "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+ "<< /Length "+txt.length+" >>\nstream\n"+txt+"\nendstream",
+ "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+ let out="%PDF-1.4\n";const offs=[];
+ objs.forEach((o,i)=>{offs.push(out.length);out+=(i+1)+" 0 obj\n"+o+"\nendobj\n";});
+ const xref=out.length;out+="xref\n0 "+(objs.length+1)+"\n0000000000 65535 f \n";
+ offs.forEach(o=>out+=String(o).padStart(10,"0")+" 00000 n \n");
+ out+="trailer\n<< /Size "+(objs.length+1)+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF";
+ return btoa(out);}
+const inv=png(["INVOICE 6400","Fake Supplies Co","TOTAL 250.00","DATE 2027-03-09",uniq]);
+const invPdf=pdf(["INVOICE 6401","Fake Supplies Co","TOTAL 300.00","DATE 2027-03-10"]);
+const STEPS=[
+ ["1. Business sets up the OCR tool","ocSetupDemo",{actor:"BIZ-1",bizCode:"BIZ-"+tag,bizName:"Fake OCR "+tag,email:"owner@example.com"}],
+ ["2. Extract text from an invoice IMAGE (generated in browser)","ocExtractImage",{actor:"BIZ-1",code:"E1-"+tag,sourceName:"invoice-"+tag+".png",imageBase64:inv,visibility:"public",privateNote:priv,charCount:70}],
+ ["3. Extract the same invoice again, same code (must refuse)","ocExtractImage",{actor:"BIZ-1",code:"E1-"+tag,sourceName:"dup.png",imageBase64:inv,visibility:"public",privateNote:priv,charCount:70}],
+ ["4. Extract a PRIVATE invoice (must never be searchable)","ocExtractImage",{actor:"BIZ-1",code:"P1-"+tag,sourceName:"secret-"+tag+".png",imageBase64:png(["SECRET "+priv,"TOTAL 999.99"]),visibility:"private",privateNote:priv,charCount:30}],
+ ["5. Search public extractions for the invoice token","ocSearchExtractions",{query:uniq}],
+ ["6. Search for the private token (expect 0 hits)","ocSearchExtractions",{query:priv}],
+ ["7. Extract text from a PDF","ocExtractPdf",{actor:"BIZ-1",code:"E3-"+tag,sourceName:"invoice-"+tag+".pdf",pdfBase64:invPdf,visibility:"public",privateNote:priv,charCount:60}],
+ ["8. Extract via document engine (Tika, detects type)","ocExtractDocument",{actor:"BIZ-1",code:"E4-"+tag,sourceName:"doc-"+tag+".pdf",documentBase64:invPdf,visibility:"public",privateNote:priv,charCount:60}],
+ ["9. Save structured fields (caller-typed: no parse step in flows)","ocParseFields",{actor:"BIZ-1",fieldCode:"F1-"+tag,extractionCode:"E1-"+tag,invoiceNumber:"6400",amount:"250.00",docDate:"2027-03-09",vendor:"Fake Supplies Co"}],
+ ["10. Extract a BLANK image (watch: still says done, empty text)","ocExtractImage",{actor:"BIZ-1",code:"B1-"+tag,sourceName:"blank.png",imageBase64:png([]),visibility:"private",privateNote:priv,charCount:0}],
+ ["11. Stranger lists history (must refuse)","ocListHistory",{actor:"CUST-X"}],
+ ["12. Owner lists extraction history","ocListHistory",{actor:"BIZ-1"}],
+ ["13. Owner deletes the public invoice extraction","ocDeleteExtraction",{actor:"BIZ-1",code:"E1-"+tag}],
+ ["14. Search the invoice token again (expect gone)","ocSearchExtractions",{query:uniq}],
+];
+const stepsEl=document.getElementById("steps");
+STEPS.forEach(([label],i)=>{
+ const c=document.createElement("div");c.className="card";
+ c.innerHTML="<strong>"+label+"</strong> <button>Run</button><pre id='out"+i+"'>not run yet</pre>";
+ c.querySelector("button").onclick=()=>runStep(i);stepsEl.appendChild(c);
+});
+async function runStep(i){
+ const [label,flow,input]=STEPS[i],out=document.getElementById("out"+i),t0=performance.now();
+ out.textContent="running…";
+ try{
+  const r=await fetch("https://virit.wesolvdit.com/api/x/stack.runFlow",{method:"POST",
+   headers:{"Authorization":"Bearer "+KEY,"Content-Type":"application/json"},
+   body:JSON.stringify({stackId:STACK,flow,input})});
+  const ms=Math.round(performance.now()-t0),body=await r.json();
+  const res=body.result&&body.result.result?body.result.result:(body.error||body);
+  out.innerHTML="<span class='"+(r.ok?"ok":"err")+"'>"+flow+" · HTTP "+r.status+" · "+ms+" ms</span>\n"+
+   JSON.stringify(res,null,1).slice(0,1800);
+ }catch(e){out.innerHTML="<span class='err'>Couldn't reach ViRit: "+e.message+"</span>";}
+}
+document.getElementById("runAll").onclick=async()=>{for(let i=0;i<STEPS.length;i++)await runStep(i);};
+document.getElementById("reset").onclick=()=>location.reload();
+</script></body></html>
